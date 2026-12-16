@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>My Learning Videos</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1220; --panel:#121d30; --muted:#9aa9bf; --text:#edf3fb; --accent:#72a7ff; --line:#26354c; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at top,#172943 0,var(--bg) 55%); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    header { max-width:1200px; margin:auto; padding:42px 24px 22px; }
+    .eyebrow { color:var(--accent); font-size:.78rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+    h1 { margin:8px 0; font-size:clamp(2rem,5vw,3rem); line-height:1.1; }
+    header p { color:var(--muted); margin:10px 0 0; }
+    main { max-width:1200px; margin:auto; padding:0 24px 48px; }
+    .toolbar { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:18px 0 22px; }
+    input { flex:1 1 260px; min-width:0; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--text); font:inherit; outline:none; }
+    input:focus { border-color:var(--accent); }
+    button { padding:12px 17px; border:0; border-radius:12px; background:var(--accent); color:#071326; font:600  .95rem system-ui,sans-serif; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:wait; }
+    #status { color:var(--muted); font-size:.9rem; min-height:1.4em; margin-bottom:16px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr)); gap:20px; }
+    .card { overflow:hidden; border:1px solid var(--line); border-radius:16px; background:rgba(18,29,48,.92); }
+    .frame { aspect-ratio:16/9; background:#050a12; }
+    iframe { display:block; width:100%; height:100%; border:0; }
+    .card-info { padding:13px 15px 15px; }
+    .card-title { margin:0; font-size:.98rem; font-weight:650; }
+    .card-link { display:inline-block; margin-top:7px; color:var(--accent); font-size:.85rem; text-decoration:none; }
+    .empty { grid-column:1/-1; padding:34px 20px; border:1px dashed var(--line); border-radius:16px; color:var(--muted); text-align:center; }
+    footer { max-width:1200px; margin:auto; padding:0 24px 32px; color:var(--muted); font-size:.82rem; }
+    footer code { color:#c6d8f2; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Personal study space</div>
+    <h1>My Learning Videos</h1>
+    <p>Your videos in one place. Add a YouTube URL to <code>videos.txt</code> to make it appear here.</p>
+  </header>
+  <main>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search videos by title or URL…" aria-label="Search videos">
+      <button id="refresh" type="button">↻ Refresh videos</button>
+    </div>
+    <div id="status" role="status" aria-live="polite">Loading your learning videos…</div>
+    <section id="videos" class="grid" aria-label="Learning videos"></section>
+  </main>
+  <footer>Video list is loaded from <code>videos.txt</code>. Changes published to GitHub may take a short time to appear; use Refresh videos to reload it.</footer>
+  <script>
+    const list = document.getElementById('videos');
+    const status = document.getElementById('status');
+    const search = document.getElementById('search');
+    const refresh = document.getElementById('refresh');
+    let videos = [];
+
+    function extractVideoId(raw) {
+      try {
+        const url = new URL(raw.trim());
+        const host = url.hostname.replace(/^www\./, '').toLowerCase();
+        let id = '';
+        if (host === 'youtu.be') id = url.pathname.split('/').filter(Boolean)[0] || '';
+        else if (['youtube.com','m.youtube.com','music.youtube.com','youtube-nocookie.com'].includes(host)) {
+          if (url.pathname === '/watch') id = url.searchParams.get('v') || '';
+          else if (/^\/(embed|shorts|live)\//.test(url.pathname)) id = url.pathname.split('/')[2] || '';
+        }
+        return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+      } catch { return null; }
+    }
+
+    function render() {
+      const query = search.value.trim().toLowerCase();
+      const filtered = videos.filter(v => !query || v.url.toLowerCase().includes(query) || v.id.toLowerCase().includes(query));
+      list.replaceChildren();
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = videos.length ? 'No videos match your search.' : 'No videos yet. Add a YouTube URL to videos.txt and refresh.';
+        list.append(empty);
+        return;
+      }
+      filtered.forEach((video, index) => {
+        const card = document.createElement('article');
+        card.className = 'card';
+        const frame = document.createElement('div');
+        frame.className = 'frame';
+        const iframe = document.createElement('iframe');
+        iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(video.id);
+        iframe.title = 'Learning video ' + (index + 1);
+        iframe.loading = 'lazy';
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+        iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+        iframe.allowFullscreen = true;
+        frame.append(iframe);
+        const info = document.createElement('div');
+        info.className = 'card-info';
+        const title = document.createElement('p');
+        title.className = 'card-title';
+        title.textContent = 'Learning video ' + (videos.indexOf(video) + 1);
+        const link = document.createElement('a');
+        link.className = 'card-link';
+        link.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Open on YouTube ↗';
+        info.append(title, link);
+        card.append(frame, info);
+        list.append(card);
+      });
+    }
+
+    async function loadVideos() {
+      refresh.disabled = true;
+      status.textContent = 'Loading videos…';
+      try {
+        const response = await fetch('./videos.txt?updated=' + Date.now(), { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not load videos.txt (HTTP ' + response.status + ').');
+        const text = await response.text();
+        const seen = new Set();
+        videos = text.split(/\r?\n/)
+          .map(line => line.trim())
+          .filter(line => line && !line.startsWith('#'))
+          .map(url => ({ url, id: extractVideoId(url) }))
+          .filter(video => {
+            if (!video.id || seen.has(video.id)) return false;
+            seen.add(video.id);
+            return true;
+          });
+        status.textContent = videos.length + ' video' + (videos.length === 1 ? '' : 's') + ' loaded.';
+        render();
+      } catch (error) {
+        status.textContent = error.message + ' Check that videos.txt exists beside index.html.';
+        list.replaceChildren();
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+
+    search.addEventListener('input', render);
+    refresh.addEventListener('click', loadVideos);
+    loadVideos();
+    setInterval(loadVideos, 30000);
+  </script>
+</body>
+</html>
